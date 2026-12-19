@@ -1,0 +1,50 @@
+name: Publish AISLE preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the A branch
+        uses: actions/checkout@v6
+        with:
+          repository: nlz25/aisle_web
+          ref: design/aisle-a
+          path: source
+          sparse-checkout: design/explorations/editions/a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare static pages
+        run: |
+          git -C source rev-parse HEAD
+          cp -R source/design/explorations/editions/a site
+          test ! -e site/CNAME
+          node prepare.cjs site
+          for file in site/*.js; do node --check "$file"; done
+          for page in index leaderboard tasks network team; do test -s "site/$page.html"; done
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
